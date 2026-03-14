@@ -77,3 +77,54 @@ def test_analyze_valid_image(client, monkeypatch):
     result = resp.get_json()
     assert "body_type" in result
     assert "features" in result
+
+def test_generate_missing_body_analysis(client):
+    resp = client.post("/generate",
+                       json={"selected_styles": ["休闲日常"]},
+                       content_type="application/json")
+    assert resp.status_code == 400
+    assert "body_analysis" in resp.get_json()["error"]
+
+def test_generate_invalid_style(client):
+    resp = client.post("/generate",
+                       json={
+                           "body_analysis": {"body_type": "修长型", "features": [], "description": "test"},
+                           "selected_styles": ["非法风格"]
+                       },
+                       content_type="application/json")
+    assert resp.status_code == 400
+    assert "非法风格标签" in resp.get_json()["error"]
+
+def test_generate_valid_request(client, monkeypatch):
+    """Mock both Claude (text plan) and OpenAI (image) calls."""
+    outfit_plan = json.dumps([
+        {"title": "方案A", "description": "白T+牛仔裤", "colors": ["#fff", "#000"]},
+        {"title": "方案B", "description": "连衣裙", "colors": ["#f00"]},
+        {"title": "方案C", "description": "西装", "colors": ["#333"]},
+    ])
+
+    class MockContent:
+        text = outfit_plan
+    class MockClaudeResp:
+        content = [MockContent()]
+
+    class MockImageData:
+        url = "https://example.com/outfit.png"
+    class MockImageResp:
+        data = [MockImageData()]
+
+    import app as app_module
+    monkeypatch.setattr(app_module.claude.messages, "create", lambda **kw: MockClaudeResp())
+    monkeypatch.setattr(app_module.openai_client.images, "generate", lambda **kw: MockImageResp())
+
+    resp = client.post("/generate",
+                       json={
+                           "body_analysis": {"body_type": "修长型", "features": [], "description": "x"},
+                           "selected_styles": ["休闲日常"]
+                       },
+                       content_type="application/json")
+    assert resp.status_code == 200
+    result = resp.get_json()
+    assert "outfits" in result
+    assert len(result["outfits"]) == 3
+    assert result["outfits"][0]["image_url"] == "https://example.com/outfit.png"
