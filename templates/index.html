@@ -1,4 +1,460 @@
 <!DOCTYPE html>
-<html><head><title>StyleAI</title></head>
-<body><h1>StyleAI — Coming soon</h1></body>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StyleAI — AI 穿搭推荐</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Work+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  * { font-family: 'Outfit', sans-serif; }
+  body {
+    background: linear-gradient(135deg, #f8f4f0 0%, #ede8e3 40%, #e8e0d8 100%);
+    min-height: 100vh;
+  }
+  .glass {
+    background: rgba(255,255,255,0.72);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.4);
+  }
+  .upload-zone {
+    border: 2px dashed rgba(212,175,55,0.45);
+    background: rgba(255,255,255,0.45);
+    backdrop-filter: blur(8px);
+    transition: all 0.25s ease;
+    cursor: pointer;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: #D4AF37;
+    background: rgba(212,175,55,0.07);
+  }
+  .style-tag {
+    background: rgba(255,255,255,0.6);
+    border: 1px solid rgba(23,23,23,0.12);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    user-select: none;
+  }
+  .style-tag.active {
+    background: #171717;
+    color: #D4AF37;
+    border-color: #171717;
+  }
+  .outfit-card {
+    background: rgba(255,255,255,0.75);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.5);
+    transition: all 0.25s ease;
+  }
+  .outfit-card:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0,0,0,0.12); }
+  .btn-primary {
+    background: #171717; color: #D4AF37;
+    transition: all 0.2s ease; cursor: pointer;
+  }
+  .btn-primary:hover:not(:disabled) { background: #D4AF37; color: #171717; }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .step-dot {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; flex-shrink: 0;
+  }
+  .step-dot.done { background: #D4AF37; color: #171717; }
+  .step-dot.current { background: #171717; color: #D4AF37; border: 2px solid #D4AF37; }
+  .step-dot.todo { background: rgba(23,23,23,0.1); color: #888; }
+  .tag-label {
+    font-family: 'Work Sans', sans-serif;
+    font-size: 11px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #888;
+  }
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: #171717; color: #fff;
+    padding: 12px 20px; border-radius: 10px;
+    font-size: 14px; z-index: 9999;
+    transform: translateY(80px); opacity: 0;
+    transition: all 0.3s ease;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .skeleton {
+    background: linear-gradient(90deg, #f0ece8 25%, #e8e0d8 50%, #f0ece8 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  .spinner {
+    width: 18px; height: 18px; border: 2px solid rgba(212,175,55,0.3);
+    border-top-color: #D4AF37; border-radius: 50%;
+    animation: spin 0.7s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="p-6">
+
+<!-- Toast notification -->
+<div id="toast" class="toast"></div>
+
+<!-- Navbar -->
+<nav class="glass rounded-2xl px-6 py-4 flex items-center justify-between mb-8 shadow-sm">
+  <div class="flex items-center gap-2">
+    <svg class="w-7 h-7" style="color:#D4AF37" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0021 18V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v12a2.25 2.25 0 002.25 2.25z"/>
+    </svg>
+    <span class="font-semibold text-lg tracking-tight text-[#171717]">Style<span style="color:#D4AF37">AI</span></span>
+  </div>
+  <p class="text-sm text-[#666]">上传全身照，获取专属穿搭推荐</p>
+</nav>
+
+<!-- Layout -->
+<div class="max-w-6xl mx-auto grid grid-cols-12 gap-6">
+
+  <!-- Left sidebar -->
+  <aside class="col-span-3">
+    <div class="glass rounded-2xl p-5 shadow-sm sticky top-6">
+      <p class="tag-label mb-4">进度</p>
+
+      <div class="flex items-start gap-3 mb-5 pl-3 py-1" style="border-left: 3px solid #D4AF37" id="step1-row">
+        <div class="step-dot done" id="step1-dot">
+          <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+        </div>
+        <div><p class="text-sm font-semibold text-[#171717]">上传照片</p><p class="text-xs text-[#888] mt-0.5">全身正面照</p></div>
+      </div>
+
+      <div class="flex items-start gap-3 mb-5 pl-3 py-1" id="step2-row">
+        <div class="step-dot current" id="step2-dot">2</div>
+        <div><p class="text-sm font-semibold text-[#171717]">AI 分析体型</p><p class="text-xs text-[#888] mt-0.5" id="step2-sub">上传后点击分析</p></div>
+      </div>
+
+      <div class="flex items-start gap-3 pl-3 py-1" id="step3-row">
+        <div class="step-dot todo" id="step3-dot">3</div>
+        <div><p class="text-sm font-semibold text-[#888]" id="step3-label">生成穿搭推荐</p><p class="text-xs text-[#aaa] mt-0.5">DALL·E 生成效果图</p></div>
+      </div>
+
+      <div class="border-t border-[#e5e5e5] my-5"></div>
+
+      <!-- Analysis result panel -->
+      <div id="analysis-panel" class="hidden">
+        <p class="tag-label mb-3">AI 分析结果</p>
+        <div class="bg-[#171717] rounded-xl p-4 text-white">
+          <div class="flex items-center gap-2 mb-2">
+            <svg class="w-4 h-4" style="color:#D4AF37" fill="currentColor" viewBox="0 0 20 20"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/></svg>
+            <span class="text-xs font-medium" style="color:#D4AF37" id="analysis-body-type">--</span>
+          </div>
+          <p class="text-xs text-gray-300 leading-relaxed" id="analysis-description">--</p>
+          <div id="analysis-tags" class="flex flex-wrap gap-1 mt-3"></div>
+        </div>
+      </div>
+
+      <!-- Placeholder when no analysis yet -->
+      <div id="analysis-placeholder">
+        <p class="text-xs text-[#aaa] text-center py-4">分析结果将在此显示</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main content -->
+  <main class="col-span-9 space-y-6">
+
+    <!-- Upload + Preview row -->
+    <div class="grid grid-cols-2 gap-5">
+      <!-- Upload zone -->
+      <div class="glass rounded-2xl p-6 shadow-sm">
+        <p class="tag-label mb-4">上传全身照</p>
+        <div class="upload-zone rounded-xl flex flex-col items-center justify-center text-center" style="min-height:220px"
+             id="upload-zone" onclick="document.getElementById('file-input').click()">
+          <svg class="w-10 h-10 mb-3" style="color:#D4AF37" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+          </svg>
+          <p class="text-sm font-medium text-[#171717] mb-1">点击或拖拽上传</p>
+          <p class="text-xs text-[#888]">支持 JPG、PNG，最大 5MB</p>
+        </div>
+        <input type="file" id="file-input" accept=".jpg,.jpeg,.png" class="hidden">
+
+        <!-- Analyze button -->
+        <button id="btn-analyze" class="btn-primary w-full py-3 rounded-xl font-semibold text-sm mt-4 flex items-center justify-center gap-2" disabled>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/>
+          </svg>
+          <span id="btn-analyze-text">分析体型</span>
+        </button>
+      </div>
+
+      <!-- Preview -->
+      <div class="glass rounded-2xl p-6 shadow-sm">
+        <p class="tag-label mb-4">照片预览</p>
+        <div class="rounded-xl overflow-hidden bg-gradient-to-b from-[#f0ece8] to-[#e8e0d8] flex items-center justify-center" style="min-height:220px" id="preview-container">
+          <svg class="w-20 h-20 text-[#c8c0b8]" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2a5 5 0 015 5 5 5 0 01-5 5 5 5 0 01-5-5 5 5 0 015-5m0 12c5.33 0 8 2.67 8 4v2H4v-2c0-1.33 2.67-4 8-4z"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Style selector -->
+    <div class="glass rounded-2xl p-6 shadow-sm">
+      <div class="flex items-center justify-between mb-4">
+        <p class="tag-label">选择穿搭风格</p>
+        <span class="text-xs text-[#888]">可多选，至少选 1 个</span>
+      </div>
+      <div class="flex flex-wrap gap-2 mb-5" id="style-tags">
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="休闲日常">休闲日常</span>
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="职场通勤">职场通勤</span>
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="约会轻奢">约会轻奢</span>
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="运动户外">运动户外</span>
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="街头潮流">街头潮流</span>
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="度假风">度假风</span>
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="极简主义">极简主义</span>
+        <span class="style-tag text-sm px-4 py-2 rounded-full font-medium" data-style="复古风">复古风</span>
+      </div>
+
+      <button id="btn-generate" class="btn-primary w-full py-3 rounded-xl font-semibold text-base flex items-center justify-center gap-2" disabled>
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/>
+        </svg>
+        <span id="btn-generate-text">AI 生成穿搭推荐</span>
+      </button>
+    </div>
+
+    <!-- Results -->
+    <div id="results-section" class="hidden">
+      <div class="flex items-center justify-between mb-4">
+        <p class="tag-label">推荐结果</p>
+        <span class="text-xs text-[#888]" id="results-count"></span>
+      </div>
+      <div class="grid grid-cols-3 gap-4" id="results-grid"></div>
+      <p id="results-error" class="hidden text-center text-sm text-red-500 mt-4 py-6">所有穿搭生成失败，请重试</p>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────
+let state = {
+  imageFile: null,
+  analysisResult: null,
+  selectedStyles: new Set(),
+};
+
+// ── Toast ─────────────────────────────────────────────────────────────────
+function showToast(msg, duration = 3000) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), duration);
+}
+
+// ── Update button states ───────────────────────────────────────────────────
+function updateButtons() {
+  const btnAnalyze = document.getElementById("btn-analyze");
+  const btnGenerate = document.getElementById("btn-generate");
+  btnAnalyze.disabled = !state.imageFile;
+  btnGenerate.disabled = !(state.analysisResult && state.selectedStyles.size > 0);
+}
+
+// ── File input ─────────────────────────────────────────────────────────────
+function handleFile(file) {
+  if (!file) return;
+  const allowed = ["image/jpeg", "image/png"];
+  if (!allowed.includes(file.type)) {
+    showToast("请上传 JPG 或 PNG 格式图片");
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    showToast("图片大小不能超过 5MB");
+    return;
+  }
+  state.imageFile = file;
+  state.analysisResult = null;
+
+  // Show preview
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const container = document.getElementById("preview-container");
+    container.innerHTML = `<img src="${e.target.result}" alt="上传的照片" class="w-full h-full object-contain" style="max-height:220px">`;
+  };
+  reader.readAsDataURL(file);
+
+  updateButtons();
+}
+
+document.getElementById("file-input").addEventListener("change", (e) => {
+  handleFile(e.target.files[0]);
+});
+
+// Drag and drop
+const uploadZone = document.getElementById("upload-zone");
+uploadZone.addEventListener("dragover", (e) => { e.preventDefault(); uploadZone.classList.add("dragover"); });
+uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("dragover"));
+uploadZone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  uploadZone.classList.remove("dragover");
+  handleFile(e.dataTransfer.files[0]);
+});
+
+// ── Style tag toggle ───────────────────────────────────────────────────────
+document.getElementById("style-tags").addEventListener("click", (e) => {
+  const tag = e.target.closest("[data-style]");
+  if (!tag) return;
+  const style = tag.dataset.style;
+  if (state.selectedStyles.has(style)) {
+    state.selectedStyles.delete(style);
+    tag.classList.remove("active");
+  } else {
+    state.selectedStyles.add(style);
+    tag.classList.add("active");
+  }
+  updateButtons();
+});
+
+// ── /analyze ──────────────────────────────────────────────────────────────
+document.getElementById("btn-analyze").addEventListener("click", async () => {
+  if (!state.imageFile) return;
+
+  const btn = document.getElementById("btn-analyze");
+  const btnText = document.getElementById("btn-analyze-text");
+  btn.disabled = true;
+  btnText.innerHTML = '<span class="spinner"></span> 分析中...';
+
+  const formData = new FormData();
+  formData.append("image", state.imageFile);
+
+  try {
+    const resp = await fetch("/analyze", { method: "POST", body: formData });
+    const data = await resp.json();
+
+    if (!resp.ok) {
+      showToast(data.error || "分析失败，请重试");
+      return;
+    }
+
+    state.analysisResult = data;
+
+    // Update sidebar analysis panel
+    document.getElementById("analysis-placeholder").classList.add("hidden");
+    document.getElementById("analysis-panel").classList.remove("hidden");
+    document.getElementById("analysis-body-type").textContent = data.body_type || "--";
+    document.getElementById("analysis-description").textContent = data.description || "--";
+
+    const tagsEl = document.getElementById("analysis-tags");
+    tagsEl.innerHTML = (data.features || []).map(f =>
+      `<span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(212,175,55,0.2);color:#D4AF37">${f}</span>`
+    ).join("");
+
+    // Update step indicators
+    document.getElementById("step2-dot").className = "step-dot done";
+    document.getElementById("step2-dot").innerHTML = '<svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>';
+    document.getElementById("step2-sub").textContent = "分析完成";
+    document.getElementById("step3-dot").className = "step-dot current";
+    document.getElementById("step3-label").className = "text-sm font-semibold text-[#171717]";
+
+    // Pre-select suggested styles
+    if (data.suggested_styles) {
+      data.suggested_styles.forEach(s => {
+        const tag = document.querySelector(`[data-style="${s}"]`);
+        if (tag) { tag.classList.add("active"); state.selectedStyles.add(s); }
+      });
+    }
+
+    showToast("体型分析完成！");
+
+  } catch {
+    showToast("网络错误，请重试");
+  } finally {
+    btn.disabled = false;
+    btnText.textContent = "重新分析";
+    updateButtons();
+  }
+});
+
+// ── /generate ─────────────────────────────────────────────────────────────
+document.getElementById("btn-generate").addEventListener("click", async () => {
+  if (!state.analysisResult || state.selectedStyles.size === 0) return;
+
+  const btn = document.getElementById("btn-generate");
+  const btnText = document.getElementById("btn-generate-text");
+  btn.disabled = true;
+  btnText.innerHTML = '<span class="spinner"></span> AI 生成中，约需 30 秒...';
+
+  // Show skeleton cards
+  const resultsSection = document.getElementById("results-section");
+  const resultsGrid = document.getElementById("results-grid");
+  resultsSection.classList.remove("hidden");
+  document.getElementById("results-error").classList.add("hidden");
+  resultsGrid.innerHTML = [1,2,3].map(() => `
+    <div class="outfit-card rounded-2xl overflow-hidden shadow-sm">
+      <div class="skeleton h-52 w-full"></div>
+      <div class="p-4 space-y-2">
+        <div class="skeleton h-4 w-3/4 rounded"></div>
+        <div class="skeleton h-3 w-full rounded"></div>
+        <div class="skeleton h-3 w-5/6 rounded"></div>
+      </div>
+    </div>
+  `).join("");
+
+  try {
+    const resp = await fetch("/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        body_analysis: state.analysisResult,
+        selected_styles: Array.from(state.selectedStyles),
+      }),
+    });
+    const data = await resp.json();
+
+    if (!resp.ok) {
+      showToast(data.error || "生成失败，请重试");
+      resultsSection.classList.add("hidden");
+      return;
+    }
+
+    if (!data.outfits || data.outfits.length === 0) {
+      resultsGrid.innerHTML = "";
+      document.getElementById("results-error").classList.remove("hidden");
+      return;
+    }
+
+    document.getElementById("results-count").textContent = `${data.outfits.length} 套穿搭方案`;
+    resultsGrid.innerHTML = data.outfits.map((outfit, i) => {
+      const isHighlighted = i === 1;
+      const colors = (outfit.colors || []).map(c =>
+        `<span class="w-4 h-4 rounded-full border border-white shadow-sm inline-block" style="background:${c}"></span>`
+      ).join("");
+      return `
+        <div class="outfit-card rounded-2xl overflow-hidden shadow-sm${isHighlighted ? '" style="border:1.5px solid #D4AF37' : ''}">
+          <div class="relative overflow-hidden" style="height:210px">
+            <img src="${outfit.image_url}" alt="${outfit.title}" class="w-full h-full object-cover">
+            <span class="absolute top-3 left-3 text-[10px] font-semibold px-2 py-1 rounded-full"
+                  style="background:${isHighlighted ? '#D4AF37;color:#171717' : '#171717;color:#D4AF37'}">
+              ${isHighlighted ? 'AI 推荐' : `方案 0${i+1}`}
+            </span>
+          </div>
+          <div class="p-4">
+            <p class="font-semibold text-sm text-[#171717] mb-1">${outfit.title}</p>
+            <p class="text-xs text-[#666] leading-relaxed mb-3">${outfit.description}</p>
+            <div class="flex gap-1 mb-3">${colors}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    // Scroll to results
+    resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  } catch {
+    showToast("网络错误，请重试");
+    resultsSection.classList.add("hidden");
+  } finally {
+    btn.disabled = false;
+    btnText.textContent = "重新生成";
+    updateButtons();
+  }
+});
+
+// Initial button state
+updateButtons();
+</script>
+</body>
 </html>
