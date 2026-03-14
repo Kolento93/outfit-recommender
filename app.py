@@ -16,7 +16,7 @@ load_dotenv()
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
-if not ANTHROPIC_API_KEY or not OPENAI_API_KEY:
+if not (ANTHROPIC_API_KEY or "").strip() or not (OPENAI_API_KEY or "").strip():
     print("ERROR: ANTHROPIC_API_KEY and OPENAI_API_KEY must be set in .env")
     sys.exit(1)
 
@@ -39,4 +39,4 @@ def index():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get("FLASK_DEBUG", "1") == "1", port=5000)
